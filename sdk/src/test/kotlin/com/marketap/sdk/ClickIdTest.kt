@@ -157,6 +157,15 @@ class ClickIdTest {
     }
 
     @Test
+    fun `먼저 받은 링크가 늦게 넘어와도 나중에 받은 클릭 ID 를 덮어쓰지 않는다`() {
+        val store = store()
+        store.setPending(other, receivedAt = clock)
+        store.setPending(clid, receivedAt = clock - 1)
+
+        assertEquals(mapOf("mkt_clid" to other), store.next(emptyMap()))
+    }
+
+    @Test
     fun `일반 이벤트에 클릭 ID 를 싣고 세션 시작 이벤트에는 싣지 않는다`() {
         val sent = mutableListOf<IngestEventRequest>()
         val backend = mockk<MarketapBackend>(relaxed = true)

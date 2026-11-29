@@ -12,6 +12,8 @@ internal class ClickIdStore(
     @Synchronized
     fun setPending(clickId: String, receivedAt: Long = now()) {
         if (!enabled()) return
+        val storedAt = storage.getItem(PENDING_AT_KEY, longAdapter)
+        if (storedAt != null && storedAt > receivedAt && storedAt <= now()) return
         storage.setItem(PENDING_KEY, clickId, stringAdapter)
         storage.setItem(PENDING_AT_KEY, receivedAt, longAdapter)
     }
