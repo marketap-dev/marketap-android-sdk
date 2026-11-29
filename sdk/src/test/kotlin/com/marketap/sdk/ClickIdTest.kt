@@ -108,10 +108,21 @@ class ClickIdTest {
     }
 
     @Test
-    fun `수집이 중지되면 붙이지도 지우지도 않는다`() {
+    fun `수집이 중지된 동안 받은 클릭 ID 는 저장하지 않는다`() {
         var enabled = false
         val store = store { enabled }
         store.setPending(clid)
+        enabled = true
+
+        assertEquals(mapOf("a" to 1), store.next(mapOf("a" to 1)))
+    }
+
+    @Test
+    fun `저장한 뒤 수집이 중지되면 붙이지 않고 재개되면 붙인다`() {
+        var enabled = true
+        val store = store { enabled }
+        store.setPending(clid)
+        enabled = false
 
         assertEquals(mapOf("a" to 1), store.next(mapOf("a" to 1)))
         enabled = true
