@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.3 (2026-11-30)
+
+processDeepLink(url) 추가: 딥링크의 UTM 과 브랜드 메시지 클릭 ID(mkt_clid)를 세션 UTM 과 같은 규칙으로 기록. setUtmFromUrl 은 deprecated(동작 같음, processDeepLink 로 교체 권장). 경고를 에러로 처리하는 빌드 설정에서는 기존 setUtmFromUrl 호출이 빌드를 막을 수 있음.
+
+## What's Changed
+* release: 1.6.2 by @marketap-sdk-release[bot] in https://github.com/marketap-dev/marketap-android-sdk/pull/28
+* [NT-1156] processDeepLink 로 링크의 클릭 ID 를 다음 이벤트에 싣는다 by @jiwon-marketap in https://github.com/marketap-dev/marketap-android-sdk/pull/29
+* [NT-1156] 클릭 ID 를 세션 UTM 과 같은 규칙으로 싣는다 by @jiwon-marketap in https://github.com/marketap-dev/marketap-android-sdk/pull/30
+
+
+**Full Changelog**: https://github.com/marketap-dev/marketap-android-sdk/compare/1.6.2...1.6.3
+
+
 ## 1.6.2 (2026-11-24)
 
 이벤트 플로우와 이벤트 횟수 조건을 같이 쓸 때, 도달을 센 뒤 진입 이벤트가 다시 와도 쌓인 횟수가 초기화되지 않도록 수정
