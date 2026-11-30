@@ -54,49 +54,31 @@ class ClickIdTest {
         assertNull(ClickIdStore.clickIdFromUrl("not a url"))
     }
 
-    private fun ClickIdStore.next(properties: Map<String, Any>, eventName: String = "mkt_page_view"): Map<String, Any> {
-        val (result, clickId) = attach(eventName, properties)
-        clickId?.let(::consume)
-        return result
-    }
-
     @Test
-    fun `보관한 클릭 ID 는 큐에 들어간 다음 이벤트 하나에만 붙는다`() {
+    fun `보관한 클릭 ID 는 같은 세션의 이후 모든 이벤트에 붙는다`() {
         val store = store()
         store.setPending(clid)
 
-        assertEquals(mapOf("a" to 1, "mkt_clid" to clid), store.next(mapOf("a" to 1)))
-        assertEquals(mapOf("a" to 2), store.next(mapOf("a" to 2)))
+        assertEquals(mapOf("a" to 1, "mkt_clid" to clid), store.apply(mapOf("a" to 1), "s1"))
+        assertEquals(mapOf("a" to 2, "mkt_clid" to clid), store.apply(mapOf("a" to 2), "s1"))
     }
 
     @Test
-    fun `큐에 들어가기 전이면 다음 이벤트에도 붙는다`() {
+    fun `세션이 바뀌면 붙이지 않는다`() {
         val store = store()
         store.setPending(clid)
+        store.apply(emptyMap(), "s1")
 
-        assertEquals(clid, store.attach("mkt_page_view", emptyMap()).second)
-        assertEquals(mapOf("mkt_clid" to clid), store.attach("mkt_page_view", emptyMap()).first)
+        assertEquals(emptyMap<String, Any>(), store.apply(emptyMap(), "s2"))
     }
 
     @Test
-    fun `소비 전에 새 링크가 들어오면 새 값은 남긴다`() {
-        val store = store()
-        store.setPending(clid)
-        val (_, attached) = store.attach("mkt_page_view", emptyMap())
-        store.setPending(other)
-        store.consume(attached!!)
-
-        assertEquals(mapOf("mkt_clid" to other), store.next(emptyMap()))
-    }
-
-    @Test
-    fun `메시지 노출·클릭 이벤트에는 싣지 않고 남긴다`() {
+    fun `세션을 여는 이벤트의 클릭 ID 를 세션 시작 이벤트에 넘겨도 보관한 값은 남는다`() {
         val store = store()
         store.setPending(clid)
 
-        assertEquals(emptyMap<String, Any>(), store.next(emptyMap(), "mkt_click_message"))
-        assertEquals(emptyMap<String, Any>(), store.next(emptyMap(), "mkt_delivery_message"))
-        assertEquals(mapOf("mkt_clid" to clid), store.next(emptyMap()))
+        assertEquals(mapOf("mkt_clid" to clid), store.opening(emptyMap()))
+        assertEquals(mapOf("mkt_clid" to clid), store.apply(emptyMap(), "s1"))
     }
 
     @Test
@@ -104,7 +86,7 @@ class ClickIdTest {
         val store = store()
         store.setPending(clid, receivedAt = clock - 30 * 60 * 1000L - 1)
 
-        assertEquals(mapOf("a" to 1), store.next(mapOf("a" to 1)))
+        assertEquals(mapOf("a" to 1), store.apply(mapOf("a" to 1), "s1"))
     }
 
     @Test
@@ -114,37 +96,31 @@ class ClickIdTest {
         store.setPending(clid)
         enabled = true
 
-        assertEquals(mapOf("a" to 1), store.next(mapOf("a" to 1)))
+        assertEquals(mapOf("a" to 1), store.apply(mapOf("a" to 1), "s1"))
     }
 
     @Test
-    fun `저장한 뒤 수집이 중지되면 붙이지 않고 재개되면 붙인다`() {
+    fun `수집이 중지된 동안에는 붙이지 않고 재개되면 다시 붙인다`() {
         var enabled = true
         val store = store { enabled }
         store.setPending(clid)
+        store.apply(emptyMap(), "s1")
         enabled = false
 
-        assertEquals(mapOf("a" to 1), store.next(mapOf("a" to 1)))
+        assertEquals(mapOf("a" to 1), store.apply(mapOf("a" to 1), "s1"))
+        assertEquals(emptyMap<String, String>(), store.opening(emptyMap()))
         enabled = true
-        assertEquals(mapOf("a" to 1, "mkt_clid" to clid), store.next(mapOf("a" to 1)))
+        assertEquals(mapOf("a" to 1, "mkt_clid" to clid), store.apply(mapOf("a" to 1), "s1"))
     }
 
     @Test
-    fun `이벤트에 같은 클릭 ID 가 있으면 그대로 두고 보관한 값을 지운다`() {
+    fun `이벤트에 클릭 ID 가 있으면 그 값으로 바꾸고 이후 이벤트에도 붙인다`() {
         val store = store()
         store.setPending(clid)
+        store.apply(emptyMap(), "s1")
 
-        assertEquals(mapOf("mkt_clid" to clid), store.next(mapOf("mkt_clid" to clid)))
-        assertEquals(mapOf("a" to 1), store.next(mapOf("a" to 1)))
-    }
-
-    @Test
-    fun `이벤트에 다른 클릭 ID 가 있으면 이벤트 값을 두고 보관한 값은 다음 이벤트에 붙인다`() {
-        val store = store()
-        store.setPending(clid)
-
-        assertEquals(mapOf("mkt_clid" to other), store.next(mapOf("mkt_clid" to other)))
-        assertEquals(mapOf("mkt_clid" to clid), store.next(emptyMap()))
+        assertEquals(mapOf("mkt_clid" to other), store.apply(mapOf("mkt_clid" to other), "s1"))
+        assertEquals(mapOf("mkt_clid" to other), store.apply(emptyMap(), "s1"))
     }
 
     @Test
@@ -153,7 +129,7 @@ class ClickIdTest {
         store.setPending(clid)
         store.setPending(other)
 
-        assertEquals(mapOf("mkt_clid" to other), store.next(emptyMap()))
+        assertEquals(mapOf("mkt_clid" to other), store.apply(emptyMap(), "s1"))
     }
 
     @Test
@@ -162,19 +138,15 @@ class ClickIdTest {
         store.setPending(other, receivedAt = clock)
         store.setPending(clid, receivedAt = clock - 1)
 
-        assertEquals(mapOf("mkt_clid" to other), store.next(emptyMap()))
+        assertEquals(mapOf("mkt_clid" to other), store.apply(emptyMap(), "s1"))
     }
 
     @Test
-    fun `일반 이벤트에 클릭 ID 를 싣고 세션 시작 이벤트에는 싣지 않는다`() {
+    fun `세션 시작과 이후 이벤트에 클릭 ID 를 싣는다`() {
         val sent = mutableListOf<IngestEventRequest>()
         val backend = mockk<MarketapBackend>(relaxed = true)
         val req = slot<IngestEventRequest>()
         every { backend.track(any(), capture(req)) } answers { sent.add(req.captured) }
-        every { backend.track(any(), capture(req), any()) } answers {
-            sent.add(req.captured)
-            thirdArg<() -> Unit>().invoke()
-        }
         val state = mockk<ClientStateManager>(relaxed = true)
         every { state.getUserId() } returns null
         every { state.getProjectId() } returns "p1"
@@ -201,6 +173,6 @@ class ClickIdTest {
         service.trackEvent("mkt_add_to_cart", emptyMap())
 
         assertEquals(listOf("mkt_session_start", "mkt_page_view", "mkt_add_to_cart"), sent.map { it.name })
-        assertEquals(listOf(null, clid, null), sent.map { it.properties?.get("mkt_clid") })
+        assertEquals(listOf(clid, clid, clid), sent.map { it.properties?.get("mkt_clid") })
     }
 }
