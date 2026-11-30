@@ -225,6 +225,10 @@ object Marketap {
      *
      * @param url `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` 쿼리 파라미터가 있는 링크
      */
+    @Deprecated(
+        "링크를 받는 곳에서는 processDeepLink 를 쓰세요. UTM 처리는 같고 메시지 클릭 ID 도 함께 기록합니다.",
+        ReplaceWith("processDeepLink(url)"),
+    )
     @JvmStatic
     fun setUtmFromUrl(url: String) {
         logger.d { "Marketap SDK set utm from url: $url" }
