@@ -64,6 +64,17 @@ class ClickIdTest {
     }
 
     @Test
+    fun `푸시 클릭처럼 세션을 열지 않는 곳은 그 세션에 묶인 클릭 ID 만 읽는다`() {
+        val store = store()
+        store.setPending(clid)
+
+        assertEquals(emptyMap<String, String>(), store.stored("s1"))
+        store.apply(emptyMap(), "s1")
+        assertEquals(mapOf("mkt_clid" to clid), store.stored("s1"))
+        assertEquals(emptyMap<String, String>(), store.stored("s2"))
+    }
+
+    @Test
     fun `세션이 바뀌면 붙이지 않는다`() {
         val store = store()
         store.setPending(clid)

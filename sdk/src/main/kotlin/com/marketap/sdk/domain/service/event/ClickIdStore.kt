@@ -35,9 +35,15 @@ internal class ClickIdStore(
             clearPending()
             return properties + (KEY to incoming)
         }
-        if (storage.getItem(SESSION_KEY, stringAdapter) != sessionId) return properties
-        val stored = storage.getItem(CLICK_ID_KEY, stringAdapter) ?: return properties
-        return properties + (KEY to stored)
+        return properties + stored(sessionId)
+    }
+
+    @Synchronized
+    fun stored(sessionId: String): Map<String, String> {
+        if (!enabled()) return emptyMap()
+        if (storage.getItem(SESSION_KEY, stringAdapter) != sessionId) return emptyMap()
+        val clickId = storage.getItem(CLICK_ID_KEY, stringAdapter) ?: return emptyMap()
+        return mapOf(KEY to clickId)
     }
 
     private fun eventClickId(properties: Map<String, Any>): String? =
