@@ -36,22 +36,17 @@ internal class EventIngestionService(
         val sdkIntegrationState = SdkIntegrationState.toJsonString()
 
         val sessionId = currentSessionId(projectId, userId, device, sdkIntegrationState, eventProperties)
-        val (properties, clickId) = clickIdStore?.attach(eventName, eventProperties) ?: (eventProperties to null)
 
         val eventRequest = IngestEventRequest(
             generateRandomUUID(),
             eventName,
             userId,
             device,
-            withSessionUtm(properties + ("mkt_session_id" to sessionId), sessionId)
+            withSessionUtm(eventProperties + ("mkt_session_id" to sessionId), sessionId)
                 .withSdkIntegrationState(sdkIntegrationState),
         )
 
-        if (clickId == null) {
-            marketapBackend.track(projectId, eventRequest)
-        } else {
-            marketapBackend.track(projectId, eventRequest) { clickIdStore?.consume(clickId) }
-        }
+        marketapBackend.track(projectId, eventRequest)
 
         inAppService.onEvent(eventRequest, origin, generation)
 
@@ -100,8 +95,10 @@ internal class EventIngestionService(
         clickIdStore?.setPending(clickId, receivedAt)
     }
 
-    fun withSessionUtm(properties: Map<String, Any>, sessionId: String): Map<String, Any> =
-        sessionUtmStore?.apply(properties, sessionId) ?: properties
+    fun withSessionUtm(properties: Map<String, Any>, sessionId: String): Map<String, Any> {
+        val withUtm = sessionUtmStore?.apply(properties, sessionId) ?: properties
+        return clickIdStore?.apply(withUtm, sessionId) ?: withUtm
+    }
 
     private fun currentSessionId(
         projectId: String,
@@ -111,7 +108,8 @@ internal class EventIngestionService(
         eventProperties: Map<String, Any>,
     ): String {
         // 세션을 여는 이벤트의 UTM은 세션 시작 이벤트에도 세션 UTM으로 실어야 세션 단위 조건에 잡힌다.
-        val openingSessionUtm = sessionUtmStore?.openingSessionUtm(eventProperties).orEmpty()
+        val openingSessionUtm = sessionUtmStore?.openingSessionUtm(eventProperties).orEmpty() +
+            clickIdStore?.opening(eventProperties).orEmpty()
         return sessionManager.getSessionId { sessionId ->
             marketapBackend.track(
                 projectId, IngestEventRequest(

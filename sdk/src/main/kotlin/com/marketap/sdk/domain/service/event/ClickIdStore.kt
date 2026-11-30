@@ -19,19 +19,38 @@ internal class ClickIdStore(
     }
 
     @Synchronized
-    fun attach(eventName: String, properties: Map<String, Any>): Pair<Map<String, Any>, String?> {
-        if (eventName in MESSAGE_EVENTS) return properties to null
-        val pending = readPending() ?: return properties to null
-        if (!enabled()) return properties to null
-        val existing = (properties[KEY] as? String)?.takeIf { it.isNotEmpty() }
-        if (existing == null) return (properties + (KEY to pending)) to pending
-        return properties to pending.takeIf { it == existing }
+    fun opening(properties: Map<String, Any>): Map<String, String> {
+        if (!enabled()) return emptyMap()
+        val clickId = eventClickId(properties) ?: readPending() ?: return emptyMap()
+        return mapOf(KEY to clickId)
     }
 
     @Synchronized
-    fun consume(clickId: String) {
-        if (storage.getItem(PENDING_KEY, stringAdapter) == clickId) clearPending()
+    fun apply(properties: Map<String, Any>, sessionId: String): Map<String, Any> {
+        if (!enabled()) return properties
+        val incoming = eventClickId(properties) ?: readPending()
+        if (incoming != null) {
+            if (stored(sessionId)[KEY] != incoming) {
+                storage.setItem(SESSION_KEY, sessionId, stringAdapter)
+                storage.setItem(CLICK_ID_KEY, incoming, stringAdapter)
+            }
+            if (storage.getItem(PENDING_AT_KEY, longAdapter) != null) clearPending()
+            return properties + (KEY to incoming)
+        }
+        val stored = stored(sessionId)
+        return if (stored.isEmpty()) properties else properties + stored
     }
+
+    @Synchronized
+    fun stored(sessionId: String): Map<String, String> {
+        if (!enabled()) return emptyMap()
+        if (storage.getItem(SESSION_KEY, stringAdapter) != sessionId) return emptyMap()
+        val clickId = storage.getItem(CLICK_ID_KEY, stringAdapter) ?: return emptyMap()
+        return mapOf(KEY to clickId)
+    }
+
+    private fun eventClickId(properties: Map<String, Any>): String? =
+        (properties[KEY] as? String)?.takeIf { it.isNotEmpty() }
 
     private fun readPending(): String? {
         val at = storage.getItem(PENDING_AT_KEY, longAdapter) ?: return null
@@ -50,10 +69,11 @@ internal class ClickIdStore(
     companion object {
         const val KEY = "mkt_clid"
 
-        private val MESSAGE_EVENTS = setOf("mkt_delivery_message", "mkt_click_message", "mkt_push_impression")
         private const val PENDING_TTL_MS = 30 * 60 * 1000L
         private const val PENDING_KEY = "marketap_click_id_pending"
         private const val PENDING_AT_KEY = "marketap_click_id_pending_at"
+        private const val SESSION_KEY = "marketap_click_id_session_id"
+        private const val CLICK_ID_KEY = "marketap_click_id"
         private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
         fun clickIdFromUrl(url: String): String? =
