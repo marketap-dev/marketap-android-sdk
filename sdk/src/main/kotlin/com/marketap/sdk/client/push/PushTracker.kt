@@ -10,6 +10,7 @@ import com.marketap.sdk.client.api.RetryMarketapBackend
 import com.marketap.sdk.domain.repository.DeviceManager
 import com.marketap.sdk.domain.repository.InternalStorage
 import com.marketap.sdk.domain.service.event.ClickIdStore
+import com.marketap.sdk.domain.service.event.SessionAdClickStore
 import com.marketap.sdk.domain.service.event.SessionUtmStore
 import com.marketap.sdk.model.internal.AppEventProperty
 import com.marketap.sdk.model.internal.SdkIntegrationState
@@ -92,6 +93,9 @@ internal object PushTracker {
         ).stored(sessionId) + ClickIdStore(
             storage,
             enabled = { marketapBackend?.remotePolicy?.currentlyAllowed(projectId, "collection") ?: true },
+        ).stored(sessionId) + SessionAdClickStore(
+            storage,
+            enabled = { marketapBackend?.remotePolicy?.currentlyAllowed(projectId, "sessionAdClick") ?: true },
         ).stored(sessionId)
     }
 

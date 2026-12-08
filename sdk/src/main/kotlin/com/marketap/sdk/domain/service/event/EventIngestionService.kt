@@ -23,6 +23,7 @@ internal class EventIngestionService(
     private val userIngestionService: UserIngestionService,
     private val sessionUtmStore: SessionUtmStore? = null,
     private val clickIdStore: ClickIdStore? = null,
+    private val sessionAdClickStore: SessionAdClickStore? = null,
 ) {
     fun trackEvent(eventName: String, eventProperties: Map<String, Any>) {
         trackEvent(eventName, eventProperties, origin = null)
@@ -95,9 +96,14 @@ internal class EventIngestionService(
         clickIdStore?.setPending(clickId, receivedAt)
     }
 
+    fun setPendingAdClick(click: Map<String, String>) {
+        sessionAdClickStore?.setPending(click)
+    }
+
     fun withSessionUtm(properties: Map<String, Any>, sessionId: String): Map<String, Any> {
         val withUtm = sessionUtmStore?.apply(properties, sessionId) ?: properties
-        return clickIdStore?.apply(withUtm, sessionId) ?: withUtm
+        val withClickId = clickIdStore?.apply(withUtm, sessionId) ?: withUtm
+        return sessionAdClickStore?.apply(withClickId, sessionId) ?: withClickId
     }
 
     private fun currentSessionId(
@@ -109,7 +115,8 @@ internal class EventIngestionService(
     ): String {
         // 세션을 여는 이벤트의 UTM은 세션 시작 이벤트에도 세션 UTM으로 실어야 세션 단위 조건에 잡힌다.
         val openingSessionUtm = sessionUtmStore?.openingSessionUtm(eventProperties).orEmpty() +
-            clickIdStore?.opening(eventProperties).orEmpty()
+            clickIdStore?.opening(eventProperties).orEmpty() +
+            sessionAdClickStore?.opening().orEmpty()
         return sessionManager.getSessionId { sessionId ->
             marketapBackend.track(
                 projectId, IngestEventRequest(

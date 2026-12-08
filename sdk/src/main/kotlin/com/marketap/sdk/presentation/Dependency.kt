@@ -13,6 +13,7 @@ import com.marketap.sdk.client.push.MarketapNotificationOpenHandler
 import com.marketap.sdk.domain.service.MarketapCoreService
 import com.marketap.sdk.domain.service.event.EventIngestionService
 import com.marketap.sdk.domain.service.event.ClickIdStore
+import com.marketap.sdk.domain.service.event.SessionAdClickStore
 import com.marketap.sdk.domain.service.event.SessionUtmStore
 import com.marketap.sdk.domain.service.event.UserIngestionService
 import com.marketap.sdk.domain.service.inapp.AppForegroundTracker
@@ -131,6 +132,7 @@ object Dependency {
             userIngestionService,
             SessionUtmStore(storage, enabled = { marketapBackend.remotePolicy.currentlyAllowed(config.projectId, "sessionUtm") }),
             ClickIdStore(storage, enabled = { marketapBackend.remotePolicy.currentlyAllowed(config.projectId, "collection") }),
+            SessionAdClickStore(storage, enabled = { marketapBackend.remotePolicy.currentlyAllowed(config.projectId, "sessionAdClick") }),
         )
         foregroundTracker.addForegroundListener(inAppService::restoreDelayed)
         inAppService.restoreDelayed()
@@ -153,6 +155,10 @@ object Dependency {
             MarketapRegistry.clickIdBeforeInit?.let { (clickId, receivedAt) ->
                 eventIngestionService.setPendingClickId(clickId, receivedAt)
                 MarketapRegistry.clickIdBeforeInit = null
+            }
+            MarketapRegistry.adClickBeforeInit?.let {
+                eventIngestionService.setPendingAdClick(it)
+                MarketapRegistry.adClickBeforeInit = null
             }
         }
 
