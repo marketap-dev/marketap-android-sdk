@@ -11,11 +11,13 @@ import com.marketap.sdk.domain.service.event.UserIngestionService
 import com.marketap.sdk.domain.service.inapp.InAppService
 import com.marketap.sdk.domain.service.state.ClientStateManager
 import com.marketap.sdk.model.internal.api.IngestEventRequest
+import com.marketap.sdk.presentation.MarketapRegistry
 import com.squareup.moshi.JsonAdapter
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SessionAdClickTest {
@@ -214,5 +216,37 @@ class SessionAdClickTest {
         assertEquals(listOf("mkt_session_start", "mkt_page_view", "mkt_add_to_cart"), sent.map { it.name })
         assertEquals(listOf("google", "google", "google"), sent.map { it.properties?.get("mkt_session_ad_click") })
         assertEquals(listOf("2233", "2233", "2233"), sent.map { it.properties?.get("mkt_session_ad_campaign_id") })
+    }
+
+    @Test
+    fun `setAttribution 은 넘긴 광고 클릭과 UTM 만 반영한다`() {
+        MarketapRegistry.isInitialized = false
+        MarketapRegistry.utmBeforeInit = null
+        MarketapRegistry.adClickBeforeInit = null
+        try {
+            Marketap.setAttribution(media = "google", campaignId = "2233", utmSource = "google", utmCampaign = "winter", utmTerm = "")
+            assertEquals(
+                mapOf("mkt_session_ad_click" to "google", "mkt_session_ad_campaign_id" to "2233"),
+                MarketapRegistry.adClickBeforeInit,
+            )
+            assertEquals(
+                mapOf("mkt_utm_source" to "google", "mkt_utm_campaign" to "winter"),
+                MarketapRegistry.utmBeforeInit,
+            )
+
+            MarketapRegistry.utmBeforeInit = null
+            MarketapRegistry.adClickBeforeInit = null
+            Marketap.setAttribution(media = "kakao", utmMedium = "cpc")
+            assertNull(MarketapRegistry.adClickBeforeInit)
+            assertEquals(mapOf("mkt_utm_medium" to "cpc"), MarketapRegistry.utmBeforeInit)
+
+            MarketapRegistry.utmBeforeInit = null
+            Marketap.setUtm("naver")
+            assertEquals(mapOf("mkt_utm_source" to "naver"), MarketapRegistry.utmBeforeInit)
+            assertNull(MarketapRegistry.adClickBeforeInit)
+        } finally {
+            MarketapRegistry.utmBeforeInit = null
+            MarketapRegistry.adClickBeforeInit = null
+        }
     }
 }

@@ -265,8 +265,7 @@ object Marketap {
     }
 
     /**
-     * UTM 값을 세션 UTM(`mkt_session_utm_*`)으로 넘깁니다. MMP(AppsFlyer 등) 콜백처럼 링크 없이 값만 받을 때 씁니다.
-     * 동작은 [setUtmFromUrl] 과 같습니다. 빈 값과 null 은 없는 것으로 봅니다.
+     * UTM 값을 세션 UTM(`mkt_session_utm_*`)으로 넘깁니다. [setAttribution] 에 UTM 만 넘기는 것과 같습니다.
      */
     @JvmOverloads
     @JvmStatic
@@ -277,25 +276,37 @@ object Marketap {
         term: String? = null,
         content: String? = null,
     ) {
-        logger.d { "Marketap SDK set utm source=$source medium=$medium campaign=$campaign term=$term content=$content" }
-        setUtmValues(
-            SessionUtmStore.UTM_KEYS.zip(listOf(source, medium, campaign, term, content))
-                .mapNotNull { (key, value) -> value?.takeIf { it.isNotEmpty() }?.let { key to it } }
-                .toMap()
-        )
+        setAttribution(utmSource = source, utmMedium = medium, utmCampaign = campaign, utmTerm = term, utmContent = content)
     }
 
     /**
-     * 광고 클릭의 매체와 캠페인 ID 를 세션 광고 클릭(`mkt_session_ad_click`·`mkt_session_ad_campaign_id`)으로 넘깁니다.
-     * MMP(AppsFlyer 등) 콜백처럼 링크 없이 값만 받을 때 씁니다. 동작은 [processDeepLink] 의 광고 클릭 처리와 같습니다.
+     * 링크 없이 받은 유입 정보를 넘깁니다. MMP(AppsFlyer 등) 콜백처럼 값만 받을 때 씁니다.
+     * 광고 클릭은 [processDeepLink] 의 광고 클릭 처리와, UTM 은 세션 UTM 처리와 같게 다룹니다.
+     * 넘긴 쪽만 반영합니다. 빈 값과 null 은 없는 것으로 봅니다. SDK 초기화 전에 호출해도 됩니다.
      *
-     * @param media `meta`, `google`, `naver_sa`, `tiktok`, `criteo` 중 하나. 그 외 값은 무시합니다.
-     * @param campaignId 매체의 캠페인 ID(네이버는 광고그룹 ID). 형식이 맞지 않으면 매체만 기록합니다.
+     * @param media 광고 클릭 매체. `meta`, `google`, `naver_sa`, `tiktok`, `criteo` 중 하나이고 그 외 값은 무시합니다.
+     * @param campaignId 그 매체의 캠페인 ID(네이버는 광고그룹 ID). 형식이 맞지 않으면 매체만 기록합니다.
      */
     @JvmOverloads
     @JvmStatic
-    fun setAdClick(media: String, campaignId: String? = null) {
-        logger.d { "Marketap SDK set ad click media=$media campaignId=$campaignId" }
+    fun setAttribution(
+        media: String? = null,
+        campaignId: String? = null,
+        utmSource: String? = null,
+        utmMedium: String? = null,
+        utmCampaign: String? = null,
+        utmTerm: String? = null,
+        utmContent: String? = null,
+    ) {
+        logger.d {
+            "Marketap SDK set attribution media=$media campaignId=$campaignId utmSource=$utmSource " +
+                "utmMedium=$utmMedium utmCampaign=$utmCampaign utmTerm=$utmTerm utmContent=$utmContent"
+        }
+        setUtmValues(
+            SessionUtmStore.UTM_KEYS.zip(listOf(utmSource, utmMedium, utmCampaign, utmTerm, utmContent))
+                .mapNotNull { (key, value) -> value?.takeIf { it.isNotEmpty() }?.let { key to it } }
+                .toMap()
+        )
         setAdClickValues(SessionAdClickStore.fromValues(media, campaignId))
     }
 
