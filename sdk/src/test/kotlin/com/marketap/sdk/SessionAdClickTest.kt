@@ -1,9 +1,20 @@
 package com.marketap.sdk
 
 import com.marketap.sdk.client.policy.RemotePolicyStore
+import com.marketap.sdk.domain.repository.DeviceManager
 import com.marketap.sdk.domain.repository.InternalStorage
+import com.marketap.sdk.domain.repository.MarketapBackend
+import com.marketap.sdk.domain.repository.SessionManager
+import com.marketap.sdk.domain.service.event.EventIngestionService
 import com.marketap.sdk.domain.service.event.SessionAdClickStore
+import com.marketap.sdk.domain.service.event.UserIngestionService
+import com.marketap.sdk.domain.service.inapp.InAppService
+import com.marketap.sdk.domain.service.state.ClientStateManager
+import com.marketap.sdk.model.internal.api.IngestEventRequest
 import com.squareup.moshi.JsonAdapter
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -76,6 +87,10 @@ class SessionAdClickTest {
         assertEquals(
             mapOf("mkt_session_ad_click" to "meta"),
             SessionAdClickStore.fromUrl("https://shop.com/?fbclid=f&utm_id=abc"),
+        )
+        assertEquals(
+            mapOf("mkt_session_ad_click" to "naver_sa"),
+            SessionAdClickStore.fromUrl("https://shop.com/?n_media=1&n_ad_group=%EA%B0%80"),
         )
     }
 
@@ -151,5 +166,53 @@ class SessionAdClickTest {
         assertEquals(emptyMap<String, Any>(), store.apply(emptyMap(), "s1"))
         store.setPending(mapOf("mkt_session_ad_click" to "google"))
         assertEquals(none, store.opening())
+    }
+
+    @Test
+    fun `링크 없이 받은 값은 정해진 매체만 받고 캠페인 ID 는 형식이 맞을 때만 남긴다`() {
+        assertEquals(
+            mapOf("mkt_session_ad_click" to "google", "mkt_session_ad_campaign_id" to "2233"),
+            SessionAdClickStore.fromValues("google", "2233"),
+        )
+        assertEquals(mapOf("mkt_session_ad_click" to "meta"), SessionAdClickStore.fromValues("meta", "abc"))
+        assertEquals(mapOf("mkt_session_ad_click" to "tiktok"), SessionAdClickStore.fromValues("tiktok", "123"))
+        assertEquals(none, SessionAdClickStore.fromValues("kakao", "123"))
+        assertEquals(none, SessionAdClickStore.fromValues(null, null))
+    }
+
+    @Test
+    fun `세션 시작과 이후 이벤트에 광고 클릭을 싣는다`() {
+        val sent = mutableListOf<IngestEventRequest>()
+        val backend = mockk<MarketapBackend>(relaxed = true)
+        val req = slot<IngestEventRequest>()
+        every { backend.track(any(), capture(req)) } answers { sent.add(req.captured) }
+        val state = mockk<ClientStateManager>(relaxed = true)
+        every { state.getUserId() } returns null
+        every { state.getProjectId() } returns "p1"
+        var started = false
+        val sessionManager = object : SessionManager {
+            override fun updateActivity() {}
+            override fun getSessionId(onSessionStart: (sessionId: String) -> Unit): String {
+                if (!started) { started = true; onSessionStart("s1") }
+                return "s1"
+            }
+        }
+        val service = EventIngestionService(
+            backend,
+            mockk<InAppService>(relaxed = true),
+            state,
+            sessionManager,
+            mockk<DeviceManager>(relaxed = true),
+            mockk<UserIngestionService>(relaxed = true),
+            sessionAdClickStore = store(),
+        )
+
+        service.setPendingAdClick(SessionAdClickStore.fromUrl("myapp://p?gclid=g&gad_campaignid=2233"))
+        service.trackEvent("mkt_page_view", mapOf("a" to 1))
+        service.trackEvent("mkt_add_to_cart", emptyMap())
+
+        assertEquals(listOf("mkt_session_start", "mkt_page_view", "mkt_add_to_cart"), sent.map { it.name })
+        assertEquals(listOf("google", "google", "google"), sent.map { it.properties?.get("mkt_session_ad_click") })
+        assertEquals(listOf("2233", "2233", "2233"), sent.map { it.properties?.get("mkt_session_ad_campaign_id") })
     }
 }

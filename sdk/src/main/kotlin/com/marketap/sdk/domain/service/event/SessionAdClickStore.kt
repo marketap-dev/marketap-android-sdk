@@ -3,7 +3,6 @@ package com.marketap.sdk.domain.service.event
 import com.marketap.sdk.domain.repository.InternalStorage
 import com.marketap.sdk.utils.longAdapter
 import com.marketap.sdk.utils.mapAdapter
-import com.marketap.sdk.utils.stringAdapter
 
 /**
  * 세션에서 마지막으로 들어온 광고 클릭의 매체와 캠페인 ID.
@@ -41,8 +40,8 @@ internal class SessionAdClickStore(
         if (!enabled()) return properties
         val incoming = readPending()
         if (incoming.isNotEmpty()) {
-            storage.setItem(SESSION_KEY, sessionId, stringAdapter)
-            storage.setItem(CLICK_KEY, incoming, clickAdapter)
+            // 세션 ID 와 클릭을 한 값으로 저장해, 다른 인스턴스(푸시 클릭)가 둘이 어긋난 상태를 읽지 않게 한다
+            storage.setItem(STORED_KEY, incoming + (STORED_SESSION_ID to sessionId), clickAdapter)
             clearPending()
             return properties + incoming
         }
@@ -53,8 +52,9 @@ internal class SessionAdClickStore(
     @Synchronized
     fun stored(sessionId: String): Map<String, String> {
         if (!enabled()) return emptyMap()
-        if (storage.getItem(SESSION_KEY, stringAdapter) != sessionId) return emptyMap()
-        return storage.getItem(CLICK_KEY, clickAdapter)?.let { pick(it) }.orEmpty()
+        val stored = storage.getItem(STORED_KEY, clickAdapter) ?: return emptyMap()
+        if (stored[STORED_SESSION_ID] != sessionId) return emptyMap()
+        return pick(stored)
     }
 
     private fun readPending(): Map<String, String> {
@@ -90,8 +90,8 @@ internal class SessionAdClickStore(
         /** 보관한 광고 클릭을 다음 이벤트에 넘길 수 있는 시간. 세션 만료 시간과 같다. */
         private const val PENDING_TTL_MS = 30 * 60 * 1000L
 
-        private const val SESSION_KEY = "marketap_session_ad_click_session_id"
-        private const val CLICK_KEY = "marketap_session_ad_click"
+        private const val STORED_KEY = "marketap_session_ad_click"
+        private const val STORED_SESSION_ID = "session_id"
         private const val PENDING_KEY = "marketap_session_ad_click_pending"
         private const val PENDING_AT_KEY = "marketap_session_ad_click_pending_at"
         private val clickAdapter = mapAdapter<String, String>()
@@ -99,11 +99,12 @@ internal class SessionAdClickStore(
         /**
          * 매체가 광고 클릭 링크에 자동으로 붙이는 파라미터. 위에서부터 판정한다. 웹 SDK 와 같은 규칙이다.
          * 메타 fbclid 는 오가닉 게시물·공유 링크에도 붙어 meta 에는 오가닉 유입이 섞인다.
+         * 캠페인 ID 형식은 ASCII 로만 받는다. Android 런타임의 `\w`·`\d` 는 유니코드 문자도 받기 때문이다.
          */
         private val RULES = listOf(
-            Rule("meta", listOf("fbclid"), "utm_id", Regex("^\\d{1,30}$")),
-            Rule("google", listOf("gclid", "gbraid", "wbraid", "gad_source"), "gad_campaignid", Regex("^\\d{1,30}$")),
-            Rule("naver_sa", listOf("n_media"), "n_ad_group", Regex("^[\\w-]{1,64}$")),
+            Rule("meta", listOf("fbclid"), "utm_id", Regex("^[0-9]{1,30}$")),
+            Rule("google", listOf("gclid", "gbraid", "wbraid", "gad_source"), "gad_campaignid", Regex("^[0-9]{1,30}$")),
+            Rule("naver_sa", listOf("n_media"), "n_ad_group", Regex("^[A-Za-z0-9_-]{1,64}$")),
             Rule("tiktok", listOf("ttclid")),
             Rule("criteo", listOf("cto_pld")),
         )
@@ -117,12 +118,24 @@ internal class SessionAdClickStore(
 
             val rule = RULES.firstOrNull { rule -> rule.clickParams.any { firstValue(it) != null } }
                 ?: return emptyMap()
-            val campaignId = rule.campaignParam?.let { firstValue(it) }
-                ?.takeIf { rule.campaignPattern?.matches(it) == true }
-            return if (campaignId == null) {
+            return click(rule, rule.campaignParam?.let { firstValue(it) })
+        }
+
+        /**
+         * 링크 없이 받은 매체와 캠페인 ID 로 광고 클릭을 만든다. 정해진 매체가 아니면 빈 값이고,
+         * 캠페인 ID 는 그 매체의 형식에 맞을 때만 남긴다.
+         */
+        fun fromValues(media: String?, campaignId: String?): Map<String, String> {
+            val rule = RULES.firstOrNull { it.media == media } ?: return emptyMap()
+            return click(rule, campaignId)
+        }
+
+        private fun click(rule: Rule, campaignId: String?): Map<String, String> {
+            val validId = campaignId?.takeIf { rule.campaignPattern?.matches(it) == true }
+            return if (validId == null) {
                 mapOf(AD_CLICK_KEY to rule.media)
             } else {
-                mapOf(AD_CLICK_KEY to rule.media, AD_CAMPAIGN_ID_KEY to campaignId)
+                mapOf(AD_CLICK_KEY to rule.media, AD_CAMPAIGN_ID_KEY to validId)
             }
         }
 

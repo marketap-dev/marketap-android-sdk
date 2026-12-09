@@ -246,6 +246,7 @@ object Marketap {
      * 링크로 앱이 열렸을 때 받은 링크를 넘긴다. 링크를 받는 곳에서 화면 이동보다 먼저 호출한다.
      * 링크의 UTM 은 [setUtmFromUrl] 과 같이 처리하고, 메시지 클릭 ID(`mkt_clid`)도 세션 UTM 과 같은 규칙으로 같은 세션의 이벤트에 붙인다.
      * 링크에 광고 클릭 파라미터(fbclid, gclid 등)가 있으면 매체와 캠페인 ID 를 `mkt_session_ad_click`·`mkt_session_ad_campaign_id` 로 같은 세션의 이벤트에 붙인다.
+     * 최근 앱 목록에서 다시 연 Intent(`Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`)의 링크는 넘기지 않는다. 예전 클릭이 새 세션에 다시 붙는다.
      * 이벤트를 보내거나 화면을 이동하지 않는다. SDK 초기화 전에 호출해도 된다.
      *
      * @param url 앱이 받은 링크. https 주소와 앱 스킴 주소 모두 된다.
@@ -282,6 +283,20 @@ object Marketap {
                 .mapNotNull { (key, value) -> value?.takeIf { it.isNotEmpty() }?.let { key to it } }
                 .toMap()
         )
+    }
+
+    /**
+     * 광고 클릭의 매체와 캠페인 ID 를 세션 광고 클릭(`mkt_session_ad_click`·`mkt_session_ad_campaign_id`)으로 넘깁니다.
+     * MMP(AppsFlyer 등) 콜백처럼 링크 없이 값만 받을 때 씁니다. 동작은 [processDeepLink] 의 광고 클릭 처리와 같습니다.
+     *
+     * @param media `meta`, `google`, `naver_sa`, `tiktok`, `criteo` 중 하나. 그 외 값은 무시합니다.
+     * @param campaignId 매체의 캠페인 ID(네이버는 광고그룹 ID). 형식이 맞지 않으면 매체만 기록합니다.
+     */
+    @JvmOverloads
+    @JvmStatic
+    fun setAdClick(media: String, campaignId: String? = null) {
+        logger.d { "Marketap SDK set ad click media=$media campaignId=$campaignId" }
+        setAdClickValues(SessionAdClickStore.fromValues(media, campaignId))
     }
 
     private fun setAdClickValues(click: Map<String, String>) {
