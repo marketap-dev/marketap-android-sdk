@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0 (2026-12-10)
+
+광고 클릭 세션 수집(meta·google·naver_sa·tiktok·criteo 클릭 ID와 캠페인 ID를 세션 속성으로 기록), MMP 성과 연결용 setAttribution API 추가
+
+## What's Changed
+* release: 1.6.3 by @marketap-sdk-release[bot] in https://github.com/marketap-dev/marketap-android-sdk/pull/31
+* [NT-1253] 딥링크의 광고 클릭을 세션 광고 클릭으로 기록한다 by @donghyun-marketap in https://github.com/marketap-dev/marketap-android-sdk/pull/32
+
+
+**Full Changelog**: https://github.com/marketap-dev/marketap-android-sdk/compare/1.6.3...1.7.0
+
+
 ## 1.6.3 (2026-11-30)
 
 processDeepLink(url) 추가: 딥링크의 UTM 과 브랜드 메시지 클릭 ID(mkt_clid)를 세션 UTM 과 같은 규칙으로 기록. setUtmFromUrl 은 deprecated(동작 같음, processDeepLink 로 교체 권장). 경고를 에러로 처리하는 빌드 설정에서는 기존 setUtmFromUrl 호출이 빌드를 막을 수 있음.
