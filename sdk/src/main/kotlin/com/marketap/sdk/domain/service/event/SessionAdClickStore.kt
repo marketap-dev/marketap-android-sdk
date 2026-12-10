@@ -75,10 +75,9 @@ internal class SessionAdClickStore(
         val media: String,
         /** 이 중 하나라도 링크에 있으면 이 매체 클릭 */
         val clickParams: List<String>,
-        /** 캠페인 ID 를 담는 파라미터 */
+        /** 캠페인 ID 를 담는 파라미터와 허용 형식 */
         val campaignParam: String? = null,
-        /** 파라미터 값에서 캠페인 ID 를 꺼낸다. 형식이 아니면 null */
-        val campaignId: ((String) -> String?)? = null,
+        val campaignPattern: Regex? = null,
     )
 
     companion object {
@@ -100,20 +99,15 @@ internal class SessionAdClickStore(
         /**
          * 매체가 광고 클릭 링크에 자동으로 붙이는 파라미터. 위에서부터 판정한다. 웹 SDK 와 같은 규칙이다.
          * 메타 fbclid 는 오가닉 게시물·공유 링크에도 붙어 meta 에는 오가닉 유입이 섞인다.
-         * 카카오 kclid 는 광고주가 캠페인에서 '카카오 클릭 ID' 를 켰을 때만 붙는다.
          * 캠페인 ID 형식은 ASCII 로만 받는다. Android 런타임의 `\w`·`\d` 는 유니코드 문자도 받기 때문이다.
          */
         private val RULES = listOf(
-            Rule("meta", listOf("fbclid"), "utm_id", matchWhole(Regex("^[0-9]{1,30}$"))),
-            Rule("google", listOf("gclid", "gbraid", "wbraid", "gad_source"), "gad_campaignid", matchWhole(Regex("^[0-9]{1,30}$"))),
-            Rule("naver_sa", listOf("n_media"), "n_ad_group", matchWhole(Regex("^[A-Za-z0-9_-]{1,64}$"))),
+            Rule("meta", listOf("fbclid"), "utm_id", Regex("^[0-9]{1,30}$")),
+            Rule("google", listOf("gclid", "gbraid", "wbraid", "gad_source"), "gad_campaignid", Regex("^[0-9]{1,30}$")),
+            Rule("naver_sa", listOf("n_media"), "n_ad_group", Regex("^[A-Za-z0-9_-]{1,64}$")),
             Rule("tiktok", listOf("ttclid")),
             Rule("criteo", listOf("cto_pld")),
-            Rule("kakao", listOf("kclid")),
         )
-
-        private fun matchWhole(pattern: Regex): (String) -> String? = { value -> value.takeIf { pattern.matches(it) } }
-
 
         /** 링크의 쿼리 파라미터로 광고 클릭을 판정한다. 광고 클릭이 아니거나 해석할 수 없는 링크면 빈 값이다. */
         fun fromUrl(url: String): Map<String, String> {
@@ -137,7 +131,7 @@ internal class SessionAdClickStore(
         }
 
         private fun click(rule: Rule, campaignId: String?): Map<String, String> {
-            val validId = campaignId?.let { rule.campaignId?.invoke(it) }
+            val validId = campaignId?.takeIf { rule.campaignPattern?.matches(it) == true }
             return if (validId == null) {
                 mapOf(AD_CLICK_KEY to rule.media)
             } else {
