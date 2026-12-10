@@ -82,6 +82,14 @@ internal class MarketapCoreService(
         }
     }
 
+    fun setAdClick(click: Map<String, String>) {
+        try {
+            eventIngestionService.setPendingAdClick(click)
+        } catch (t: Throwable) {
+            logger.e(t) { "Failed to set ad click" }
+        }
+    }
+
     fun setClickId(clickId: String, receivedAt: Long) {
         try {
             eventIngestionService.setPendingClickId(clickId, receivedAt)

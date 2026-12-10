@@ -5,6 +5,7 @@ import android.app.Application
 import com.marketap.sdk.client.SharedPreferenceInternalStorage
 import com.marketap.sdk.client.inapp.floating.FloatingInAppView
 import com.marketap.sdk.domain.service.event.ClickIdStore
+import com.marketap.sdk.domain.service.event.SessionAdClickStore
 import com.marketap.sdk.domain.service.event.SessionUtmStore
 import com.marketap.sdk.model.MarketapConfig
 import com.marketap.sdk.model.external.EventProperty
@@ -57,6 +58,12 @@ object Marketap {
                     if (core != null) {
                         core.setClickId(clickId, receivedAt)
                         MarketapRegistry.clickIdBeforeInit = null
+                    }
+                }
+                MarketapRegistry.adClickBeforeInit?.let {
+                    if (core != null) {
+                        core.setAdClick(it)
+                        MarketapRegistry.adClickBeforeInit = null
                     }
                 }
             }
@@ -238,6 +245,8 @@ object Marketap {
     /**
      * 링크로 앱이 열렸을 때 받은 링크를 넘긴다. 링크를 받는 곳에서 화면 이동보다 먼저 호출한다.
      * 링크의 UTM 은 [setUtmFromUrl] 과 같이 처리하고, 메시지 클릭 ID(`mkt_clid`)도 세션 UTM 과 같은 규칙으로 같은 세션의 이벤트에 붙인다.
+     * 링크에 광고 클릭 파라미터(fbclid, gclid 등)가 있으면 매체와 캠페인 ID 를 `mkt_session_ad_click`·`mkt_session_ad_campaign_id` 로 같은 세션의 이벤트에 붙인다.
+     * 최근 앱 목록에서 다시 연 Intent(`Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`)의 링크는 넘기지 않는다. 예전 클릭이 새 세션에 다시 붙는다.
      * 이벤트를 보내거나 화면을 이동하지 않는다. SDK 초기화 전에 호출해도 된다.
      *
      * @param url 앱이 받은 링크. https 주소와 앱 스킴 주소 모두 된다.
@@ -246,6 +255,7 @@ object Marketap {
     fun processDeepLink(url: String) {
         logger.d { "Marketap SDK process deep link: $url" }
         setUtmValues(SessionUtmStore.utmFromUrl(url))
+        setAdClickValues(SessionAdClickStore.fromUrl(url))
         val clickId = ClickIdStore.clickIdFromUrl(url) ?: return
         val receivedAt = System.currentTimeMillis()
         synchronized(MarketapRegistry) {
@@ -255,8 +265,7 @@ object Marketap {
     }
 
     /**
-     * UTM 값을 세션 UTM(`mkt_session_utm_*`)으로 넘깁니다. MMP(AppsFlyer 등) 콜백처럼 링크 없이 값만 받을 때 씁니다.
-     * 동작은 [setUtmFromUrl] 과 같습니다. 빈 값과 null 은 없는 것으로 봅니다.
+     * UTM 값을 세션 UTM(`mkt_session_utm_*`)으로 넘깁니다. [setAttribution] 에 UTM 만 넘기는 것과 같습니다.
      */
     @JvmOverloads
     @JvmStatic
@@ -267,12 +276,46 @@ object Marketap {
         term: String? = null,
         content: String? = null,
     ) {
-        logger.d { "Marketap SDK set utm source=$source medium=$medium campaign=$campaign term=$term content=$content" }
+        setAttribution(utmSource = source, utmMedium = medium, utmCampaign = campaign, utmTerm = term, utmContent = content)
+    }
+
+    /**
+     * 링크 없이 받은 유입 정보를 넘깁니다. MMP(AppsFlyer 등) 콜백처럼 값만 받을 때 씁니다.
+     * 광고 클릭은 [processDeepLink] 의 광고 클릭 처리와, UTM 은 세션 UTM 처리와 같게 다룹니다.
+     * 넘긴 쪽만 반영합니다. 빈 값과 null 은 없는 것으로 봅니다. SDK 초기화 전에 호출해도 됩니다.
+     *
+     * @param media 광고 클릭 매체. `meta`, `google`, `naver_sa`, `tiktok`, `criteo` 중 하나이고 그 외 값은 무시합니다.
+     * @param campaignId 그 매체의 캠페인 ID(네이버는 광고그룹 ID). 형식이 맞지 않으면 매체만 기록합니다.
+     */
+    @JvmOverloads
+    @JvmStatic
+    fun setAttribution(
+        media: String? = null,
+        campaignId: String? = null,
+        utmSource: String? = null,
+        utmMedium: String? = null,
+        utmCampaign: String? = null,
+        utmTerm: String? = null,
+        utmContent: String? = null,
+    ) {
+        logger.d {
+            "Marketap SDK set attribution media=$media campaignId=$campaignId utmSource=$utmSource " +
+                "utmMedium=$utmMedium utmCampaign=$utmCampaign utmTerm=$utmTerm utmContent=$utmContent"
+        }
         setUtmValues(
-            SessionUtmStore.UTM_KEYS.zip(listOf(source, medium, campaign, term, content))
+            SessionUtmStore.UTM_KEYS.zip(listOf(utmSource, utmMedium, utmCampaign, utmTerm, utmContent))
                 .mapNotNull { (key, value) -> value?.takeIf { it.isNotEmpty() }?.let { key to it } }
                 .toMap()
         )
+        setAdClickValues(SessionAdClickStore.fromValues(media, campaignId))
+    }
+
+    private fun setAdClickValues(click: Map<String, String>) {
+        if (click.isEmpty()) return
+        synchronized(MarketapRegistry) {
+            val core = if (MarketapRegistry.isInitialized) MarketapRegistry.marketapCore else null
+            if (core == null) MarketapRegistry.adClickBeforeInit = click else core.setAdClick(click)
+        }
     }
 
     private fun setUtmValues(utm: Map<String, String>) {
