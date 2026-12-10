@@ -58,6 +58,7 @@ class SessionAdClickTest {
         )
         assertEquals(mapOf("mkt_session_ad_click" to "tiktok"), SessionAdClickStore.fromUrl("https://shop.com/?ttclid=x"))
         assertEquals(mapOf("mkt_session_ad_click" to "criteo"), SessionAdClickStore.fromUrl("https://shop.com/?cto_pld=x"))
+        assertEquals(mapOf("mkt_session_ad_click" to "kakao"), SessionAdClickStore.fromUrl("https://shop.com/?kclid=a1B2-c_3"))
     }
 
     @Test
@@ -178,7 +179,12 @@ class SessionAdClickTest {
         )
         assertEquals(mapOf("mkt_session_ad_click" to "meta"), SessionAdClickStore.fromValues("meta", "abc"))
         assertEquals(mapOf("mkt_session_ad_click" to "tiktok"), SessionAdClickStore.fromValues("tiktok", "123"))
-        assertEquals(none, SessionAdClickStore.fromValues("kakao", "123"))
+        assertEquals(mapOf("mkt_session_ad_click" to "kakao"), SessionAdClickStore.fromValues("kakao", "123"))
+        assertEquals(none, SessionAdClickStore.fromValues("naver_gfa", "123"))
+        assertEquals(
+            mapOf("mkt_session_ad_click" to "meta", "mkt_session_ad_campaign_id" to "120248788348160418"),
+            SessionAdClickStore.fromValues("meta", "120248788348160418_v2_s02"),
+        )
         assertEquals(none, SessionAdClickStore.fromValues(null, null))
     }
 
@@ -236,7 +242,7 @@ class SessionAdClickTest {
 
             MarketapRegistry.utmBeforeInit = null
             MarketapRegistry.adClickBeforeInit = null
-            Marketap.setAttribution(media = "kakao", utmMedium = "cpc")
+            Marketap.setAttribution(media = "naver_gfa", utmMedium = "cpc")
             assertNull(MarketapRegistry.adClickBeforeInit)
             assertEquals(mapOf("mkt_utm_medium" to "cpc"), MarketapRegistry.utmBeforeInit)
 
@@ -248,5 +254,18 @@ class SessionAdClickTest {
             MarketapRegistry.utmBeforeInit = null
             MarketapRegistry.adClickBeforeInit = null
         }
+    }
+
+    @Test
+    fun `메타 utm_id 가 15자리 이상 숫자 뒤에 '_' 로 이어지면 앞 숫자만 캠페인 ID 로 쓴다`() {
+        assertEquals(
+            mapOf("mkt_session_ad_click" to "meta", "mkt_session_ad_campaign_id" to "120248788348160418"),
+            SessionAdClickStore.fromUrl("https://shop.com/?fbclid=f&utm_id=120248788348160418_v2_s02_i97938973_af2"),
+        )
+        val metaOnly = mapOf("mkt_session_ad_click" to "meta")
+        assertEquals(metaOnly, SessionAdClickStore.fromUrl("https://shop.com/?fbclid=f&utm_id=2024_spring"))
+        assertEquals(metaOnly, SessionAdClickStore.fromUrl("https://shop.com/?fbclid=f&utm_id=120248788348160418-v2"))
+        assertEquals(metaOnly, SessionAdClickStore.fromUrl("https://shop.com/?fbclid=f&utm_id=" + "1".repeat(31) + "_v2"))
+        assertEquals(metaOnly, SessionAdClickStore.fromUrl("https://shop.com/?fbclid=f&utm_id=" + "\u0661".repeat(18) + "_v2"))
     }
 }

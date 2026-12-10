@@ -284,7 +284,7 @@ object Marketap {
      * 광고 클릭은 [processDeepLink] 의 광고 클릭 처리와, UTM 은 세션 UTM 처리와 같게 다룹니다.
      * 넘긴 쪽만 반영합니다. 빈 값과 null 은 없는 것으로 봅니다. SDK 초기화 전에 호출해도 됩니다.
      *
-     * @param media 광고 클릭 매체. `meta`, `google`, `naver_sa`, `tiktok`, `criteo` 중 하나이고 그 외 값은 무시합니다.
+     * @param media 광고 클릭 매체. `meta`, `google`, `naver_sa`, `tiktok`, `criteo`, `kakao` 중 하나이고 그 외 값은 무시합니다.
      * @param campaignId 그 매체의 캠페인 ID(네이버는 광고그룹 ID). 형식이 맞지 않으면 매체만 기록합니다.
      */
     @JvmOverloads
