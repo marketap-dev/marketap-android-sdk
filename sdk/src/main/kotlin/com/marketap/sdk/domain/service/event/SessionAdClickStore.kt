@@ -104,7 +104,7 @@ internal class SessionAdClickStore(
          * 캠페인 ID 형식은 ASCII 로만 받는다. Android 런타임의 `\w`·`\d` 는 유니코드 문자도 받기 때문이다.
          */
         private val RULES = listOf(
-            Rule("meta", listOf("fbclid"), "utm_id", ::metaCampaignId),
+            Rule("meta", listOf("fbclid"), "utm_id", matchWhole(Regex("^[0-9]{1,30}$"))),
             Rule("google", listOf("gclid", "gbraid", "wbraid", "gad_source"), "gad_campaignid", matchWhole(Regex("^[0-9]{1,30}$"))),
             Rule("naver_sa", listOf("n_media"), "n_ad_group", matchWhole(Regex("^[A-Za-z0-9_-]{1,64}$"))),
             Rule("tiktok", listOf("ttclid")),
@@ -114,17 +114,6 @@ internal class SessionAdClickStore(
 
         private fun matchWhole(pattern: Regex): (String) -> String? = { value -> value.takeIf { pattern.matches(it) } }
 
-        private val META_ID = Regex("^[0-9]{1,30}$")
-        private val META_ID_WITH_SUFFIX = Regex("^([0-9]{15,30})_")
-
-        /**
-         * 메타 utm_id 는 숫자 캠페인 ID 이거나, 캠페인 ID 뒤에 '_' 와 다른 값을 이어 붙인 형식이다(예 120248788348160418_v2_s02).
-         * 뒤에 붙은 형식은 광고주 값(예 2024_spring)과 구분하려고 앞 숫자가 메타 ID 길이(15자리 이상)일 때만 쓴다.
-         */
-        private fun metaCampaignId(value: String): String? {
-            if (META_ID.matches(value)) return value
-            return META_ID_WITH_SUFFIX.find(value)?.groupValues?.get(1)
-        }
 
         /** 링크의 쿼리 파라미터로 광고 클릭을 판정한다. 광고 클릭이 아니거나 해석할 수 없는 링크면 빈 값이다. */
         fun fromUrl(url: String): Map<String, String> {
