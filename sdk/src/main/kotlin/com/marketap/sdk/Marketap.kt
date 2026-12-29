@@ -8,7 +8,6 @@ import com.marketap.sdk.domain.service.event.ClickIdStore
 import com.marketap.sdk.domain.service.event.SessionAdClickStore
 import com.marketap.sdk.domain.service.event.SessionUtmStore
 import com.marketap.sdk.model.MarketapConfig
-import com.marketap.sdk.model.external.EventProperty
 import com.marketap.sdk.model.external.MarketapClickHandler
 import com.marketap.sdk.model.external.MarketapLogLevel
 import com.marketap.sdk.model.internal.SdkIntegrationState
@@ -206,7 +205,7 @@ object Marketap {
         }
         marketapCore?.track(
             name,
-            properties?.plus(EventProperty.Builder().setRevenue(revenue).build()),
+            (properties ?: emptyMap()) + mapOf("mkt_revenue" to revenue),
         )
     }
 
